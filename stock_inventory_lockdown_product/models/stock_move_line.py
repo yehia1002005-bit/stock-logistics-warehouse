@@ -26,8 +26,8 @@ class StockMoveLine(models.Model):
                     )
                     if move_line.product_id.id in inventory_products:
                         if (
-                            not move_line.location_dest_id.usage == "inventory"
-                            or not move_line.location_id.usage == "inventory"
+                            move_line.location_dest_id.usage != "inventory"
+                            and move_line.location_id.usage != "inventory"
                         ):
                             location_names = inventory.location_ids.mapped(
                                 "complete_name"

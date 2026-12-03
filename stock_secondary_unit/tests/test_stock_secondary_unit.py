@@ -223,3 +223,119 @@ class TestProductSecondaryUnit(BaseCommon):
         picking.action_confirm()
         self.assertEqual(len(picking.move_ids), 1)
         self.assertEqual(picking.move_ids.secondary_uom_qty, 2)
+
+    def _create_delivery_move(self, secondary_unit=None, product=None):
+        product = product or self.quant_white.product_id
+        picking = self.StockPicking.create(
+            {
+                "picking_type_id": self.picking_type_out.id,
+                "location_id": self.location_stock.id,
+                "location_dest_id": self.env.ref("stock.stock_location_customers").id,
+            }
+        )
+        move = self.env["stock.move"].create(
+            {
+                "picking_id": picking.id,
+                "product_id": product.id,
+                "product_uom": product.uom_id.id,
+                "product_uom_qty": 5,
+                "location_id": picking.location_id.id,
+                "location_dest_id": picking.location_dest_id.id,
+                "secondary_uom_id": secondary_unit.id if secondary_unit else False,
+            }
+        )
+        return move
+
+    def _create_delivery_line(self, move, quantity, **values):
+        return self.env["stock.move.line"].create(
+            {
+                "move_id": move.id,
+                "picking_id": move.picking_id.id,
+                "product_id": move.product_id.id,
+                "product_uom_id": move.product_uom.id,
+                "location_id": move.location_id.id,
+                "location_dest_id": move.location_dest_id.id,
+                "quantity": quantity,
+                **values,
+            }
+        )
+
+    def test_delivery_aggregation_excludes_packaged_lines(self):
+        secondary_unit = self.product_template.secondary_uom_ids[0]
+        move = self._create_delivery_move(secondary_unit)
+        package = self.env["stock.package"].create({"name": "Packed delivery"})
+        self._create_delivery_line(move, 1, result_package_id=package.id)
+        self._create_delivery_line(move, 2)
+
+        aggregated = move.move_line_ids._get_aggregated_product_quantities(
+            except_package=True, strict=True
+        )
+
+        self.assertEqual(len(aggregated), 1)
+        line = next(iter(aggregated.values()))
+        self.assertEqual(line["quantity"], 2)
+        self.assertEqual(line["secondary_uom_qty"], 4)
+
+    def test_delivery_aggregation_sums_secondary_quantities(self):
+        move = self._create_delivery_move(self.product_template.secondary_uom_ids[0])
+        self._create_delivery_line(move, 1)
+        self._create_delivery_line(move, 2)
+
+        aggregated = move.move_line_ids._get_aggregated_product_quantities(strict=True)
+
+        self.assertEqual(len(aggregated), 1)
+        line = next(iter(aggregated.values()))
+        self.assertEqual(line["quantity"], 3)
+        self.assertEqual(line["secondary_uom_qty"], 6)
+
+    def test_delivery_aggregation_separates_secondary_units(self):
+        first_unit, second_unit = self.product_template.secondary_uom_ids[:2]
+        first_move = self._create_delivery_move(first_unit)
+        second_move = first_move.copy({"secondary_uom_id": second_unit.id})
+        first_line = self._create_delivery_line(first_move, 1)
+        second_line = self._create_delivery_line(second_move, 1.8)
+
+        aggregated = (first_line | second_line)._get_aggregated_product_quantities(
+            strict=True
+        )
+
+        self.assertEqual(len(aggregated), 2)
+        self.assertEqual(
+            {
+                line["secondary_uom_id"].id: line["secondary_uom_qty"]
+                for line in aggregated.values()
+            },
+            {first_unit.id: 2, second_unit.id: 2},
+        )
+
+    def test_delivery_aggregation_initializes_empty_move_secondary_values(self):
+        move = self._create_delivery_move(self.product_template.secondary_uom_ids[0])
+        self._create_delivery_line(move, 1)
+        empty_move = move.copy(
+            {"product_id": self.quant_black.product_id.id, "secondary_uom_id": False}
+        )
+        empty_move._action_cancel()
+
+        aggregated = move.move_line_ids._get_aggregated_product_quantities()
+
+        empty_line = next(
+            line
+            for line in aggregated.values()
+            if line["product"] == empty_move.product_id
+        )
+        self.assertEqual(empty_line["secondary_uom_qty"], 0)
+        self.assertFalse(empty_line["secondary_uom_id"])
+
+    def test_quant_selection_fills_quantity_without_secondary_unit(self):
+        move = self._create_delivery_move()
+        line = self.env["stock.move.line"].new(
+            {
+                "move_id": move.id,
+                "product_id": move.product_id.id,
+                "product_uom_id": move.product_uom.id,
+                "quant_id": self.quant_white.id,
+                "secondary_uom_id": False,
+            }
+        )
+
+        self.assertEqual(line.quantity, 5)

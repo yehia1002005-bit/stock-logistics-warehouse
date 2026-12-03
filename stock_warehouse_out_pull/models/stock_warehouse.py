@@ -64,3 +64,9 @@ class StockWarehouse(models.Model):
         if "delivery_route_id" in res:
             res["delivery_route_id"]["depends"].append("delivery_pull")
         return res
+
+    def _generate_global_route_rules_values(self):
+        res = super()._generate_global_route_rules_values()
+        if "mto_pull_id" in res:
+            res["mto_pull_id"]["depends"].append("delivery_pull")
+        return res

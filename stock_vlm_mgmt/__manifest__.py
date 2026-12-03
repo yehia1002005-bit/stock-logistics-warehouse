@@ -3,7 +3,7 @@
 {
     "name": "Vertical Lift Module management",
     "summary": "Light self contained alternative for VLM integrations",
-    "version": "19.0.1.0.1",
+    "version": "19.0.1.0.2",
     "author": "Tecnativa, Odoo Community Association (OCA)",
     "website": "https://github.com/OCA/stock-logistics-warehouse",
     "maintainers": ["chienandalu"],
@@ -25,6 +25,9 @@
         "web.assets_backend": [
             "stock_vlm_mgmt/static/src/scss/stock_vlm_mgmt.scss",
             "stock_vlm_mgmt/static/src/js/**/*",
+        ],
+        "web.assets_unit_tests": [
+            "stock_vlm_mgmt/static/tests/**/*.test.js",
         ],
     },
 }

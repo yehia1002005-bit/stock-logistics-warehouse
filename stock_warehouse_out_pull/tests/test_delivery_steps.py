@@ -145,3 +145,27 @@ class TestDeliverySteps(BaseCommon):
         self.assertEqual(ship_move.state, "assigned")
         self._validate_picking(ship_move.picking_id)
         self.assertEqual(ship_move.state, "done")
+
+    def test_enable_delivery_pull_updates_mto_rule(self):
+        for steps, destination in (
+            ("pick_ship", self.warehouse.wh_output_stock_loc_id),
+            ("pick_pack_ship", self.warehouse.wh_pack_stock_loc_id),
+        ):
+            with self.subTest(steps=steps):
+                self.warehouse.write({"delivery_steps": steps, "delivery_pull": False})
+                self.assertEqual(
+                    self.warehouse.mto_pull_id.location_dest_id, self.customers_location
+                )
+                self.warehouse.delivery_pull = True
+                self.assertEqual(
+                    self.warehouse.mto_pull_id.location_dest_id, destination
+                )
+
+    def test_disable_delivery_pull_updates_mto_rule(self):
+        for steps in ("pick_ship", "pick_pack_ship"):
+            with self.subTest(steps=steps):
+                self.warehouse.write({"delivery_steps": steps, "delivery_pull": True})
+                self.warehouse.delivery_pull = False
+                self.assertEqual(
+                    self.warehouse.mto_pull_id.location_dest_id, self.customers_location
+                )

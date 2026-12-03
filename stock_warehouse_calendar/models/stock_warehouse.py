@@ -1,9 +1,12 @@
 # Copyright 2018-19 ForgeFlow S.L. (https://www.forgeflow.com)
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
+
+from pytz import timezone
 
 from odoo import fields, models
+from odoo.tools.date_utils import localized, to_timezone
 
 
 class StockWarehouse(models.Model):
@@ -30,13 +33,14 @@ class StockWarehouse(models.Model):
             return date_from
 
         if self.calendar_id:
-            if delta < 0:
-                # We force the date planned to be at the beginning of the day.
-                # So no work intervals are found in the reference date.
-                dt_planned = date_from.replace(hour=0)
-            else:
-                # We force the date planned at the end of the day.
-                dt_planned = date_from.replace(hour=23)
+            calendar_tz = timezone(self.calendar_id.tz)
+            local_date = localized(date_from).astimezone(calendar_tz).date()
+            if delta > 0:
+                local_date += timedelta(days=1)
+            # Exclude the reference day, including shifts ending at midnight.
+            # Localize the boundary separately to account for DST changes.
+            dt_planned = calendar_tz.localize(datetime.combine(local_date, time.min))
+            dt_planned = to_timezone(date_from.tzinfo)(dt_planned)
             date_result = self.calendar_id.plan_days(delta, dt_planned)
         else:
             date_result = date_from + timedelta(days=delta)

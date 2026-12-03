@@ -104,7 +104,7 @@ class VlmOperationTaskAction(models.TransientModel):
     def action_command(self):
         """Set task values from the wizard"""
         self.vlm_task_id.pos_x = self.pos_x
-        self.vlm_task_id.pos_y = self.pos_x
+        self.vlm_task_id.pos_y = self.pos_y
         self.vlm_task_id.tray_id = self.tray_id
         response, task = self.vlm_task_id.action_command_task()
         return self._check_post_command_task(response, task)

@@ -126,7 +126,7 @@ class StockMoveLocationWizardLine(models.TransientModel):
                 lot_id=self.lot_id,
                 package_id=self.package_id,
                 owner_id=self.owner_id,
-                strict=False,
+                strict=True,
             )
         else:
             # Include reserved quantities - use total quantity from quant

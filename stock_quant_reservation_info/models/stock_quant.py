@@ -34,6 +34,7 @@ class StockQuant(models.Model):
                     Domain("quantity_product_uom", ">", 0),
                     Domain("location_id", "=", self.location_id.id),
                     Domain("lot_id", "=", self.lot_id.id),
+                    Domain("package_id", "=", self.package_id.id),
                     Domain("owner_id", "=", self.owner_id.id),
                 ]
             ),

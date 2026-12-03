@@ -63,17 +63,27 @@ class StockMoveLine(models.Model):
 
     @api.depends("secondary_uom_id", "secondary_uom_qty")
     def _compute_quantity(self):
+        super()._compute_quantity()
         self._compute_helper_target_field_qty()
+
+    def _get_aggregated_properties(self, move_line=False, move=False):
+        properties = super()._get_aggregated_properties(move_line=move_line, move=move)
+        secondary_uom = (
+            move_line.secondary_uom_id if move_line else move.secondary_uom_id
+        )
+        # Keep the move key as a prefix of its packaged move line keys.
+        properties["line_key"] = f"{secondary_uom.id}_{properties['line_key']}"
+        properties.update(secondary_uom_id=secondary_uom, secondary_uom_qty=0.0)
+        return properties
 
     def _get_aggregated_product_quantities(self, **kwargs):
         aggregated_move_lines = super()._get_aggregated_product_quantities(**kwargs)
         for move_line in self:
+            if kwargs.get("except_package") and move_line.result_package_id:
+                continue
             line_key = self._get_aggregated_properties(move_line=move_line)["line_key"]
-            aggregated_move_lines[line_key]["secondary_uom_qty"] = (
+            aggregated_move_lines[line_key]["secondary_uom_qty"] += (
                 move_line.secondary_uom_qty
-            )
-            aggregated_move_lines[line_key]["secondary_uom_id"] = (
-                move_line.secondary_uom_id
             )
 
         return aggregated_move_lines

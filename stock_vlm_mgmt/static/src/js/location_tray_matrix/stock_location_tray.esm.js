@@ -1,6 +1,6 @@
 /* Copyright 2024 Tecnativa - David Vidal
    License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).*/
-import {Component, useEffect, useState} from "@odoo/owl";
+import {Component} from "@odoo/owl";
 import {registry} from "@web/core/registry";
 import {standardFieldProps} from "@web/views/fields/standard_field_props";
 import {useService} from "@web/core/utils/hooks";
@@ -16,15 +16,16 @@ export class LocationTrayMatrixField extends Component {
     };
     setup() {
         super.setup();
-        this.state = useState({matrix: this.props.record.data[this.props.name]});
         this.orm = useService("orm");
         this.action = useService("action");
-        useEffect(
-            () => {
-                this.state.matrix = this.props.record.data[this.props.name];
-            },
-            () => [this.props.record.data[this.props.name]]
-        );
+    }
+    get matrix() {
+        const value = this.props.record.data[this.props.name] || {};
+        return {
+            ...value,
+            cells: value.cells || [],
+            selected: value.selected || [],
+        };
     }
     /**
      *
@@ -38,10 +39,13 @@ export class LocationTrayMatrixField extends Component {
                 return parseInt(x, 10);
             });
         if (this.props.click_action) {
+            if (!this.props.record.resId) {
+                return;
+            }
             const action = await this.orm.call(
                 this.props.record.resModel,
                 this.props.click_action,
-                [this.props.record.resId],
+                [[this.props.record.resId]],
                 {
                     context: this.props.record.context || {},
                     pos_x: coordinates[0],
@@ -50,12 +54,13 @@ export class LocationTrayMatrixField extends Component {
             );
             return this.action.doAction(action);
         }
-        // This is for responsiveness
-        this.state.selected = coordinates;
+        if (this.props.readonly) {
+            return;
+        }
         // And here we propagate the changes to the field
         const currentValue = this.props.record.data[this.props.name] || {};
         const updatedValue = {...currentValue, selected: coordinates};
-        this.props.record.update({[this.props.name]: updatedValue});
+        return this.props.record.update({[this.props.name]: updatedValue});
     }
 }
 

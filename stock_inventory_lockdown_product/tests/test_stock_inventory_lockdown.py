@@ -109,3 +109,32 @@ class StockInventoryLocationTest(TestStockCommon):
         move.picked = True
         with self.assertRaises(ValidationError):
             move._action_done()
+
+    def _apply_inventory_adjustment(self, counted_quantity):
+        inventory = self.env["stock.inventory"].create(
+            {
+                "name": "Count a locked product",
+                "location_ids": [(4, self.internal_location.id)],
+                "product_ids": [(4, self.productA.id)],
+                "product_selection": "manual",
+            }
+        )
+        inventory.action_state_to_in_progress()
+        quant = inventory.stock_quant_ids
+        quant.ensure_one()
+        quant.inventory_quantity = counted_quantity
+
+        quant.action_apply_inventory()
+
+        self.assertEqual(quant.quantity, counted_quantity)
+        self.assertFalse(quant.to_do)
+        self.assertEqual(len(inventory.stock_move_ids), 1)
+        self.assertEqual(inventory.stock_move_ids.quantity, 10)
+        self.assertEqual(inventory.state, "in_progress")
+        inventory.stock_move_ids._check_locked_location()
+
+    def test_inventory_adjustment_increase_should_pass(self):
+        self._apply_inventory_adjustment(110)
+
+    def test_inventory_adjustment_decrease_should_pass(self):
+        self._apply_inventory_adjustment(90)

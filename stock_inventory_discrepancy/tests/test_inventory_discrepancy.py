@@ -170,6 +170,69 @@ class TestInventoryDiscrepancy(BaseCommon):
         )
         self.assertEqual(quant_other_loc.discrepancy_threshold, 20)
 
+    def test_search_discrepancy_uses_warehouse_threshold(self):
+        quants = self.obj_quant.create(
+            [
+                {
+                    "product_id": self.product1.id,
+                    "quantity": 100,
+                    "inventory_quantity": counted,
+                    "location_id": self.test_wh.lot_stock_id.id,
+                }
+                for counted in (110, 150)
+            ]
+        )
+        under_threshold, over_threshold = quants
+        self.assertFalse(under_threshold.has_over_discrepancy)
+        self.assertTrue(over_threshold.has_over_discrepancy)
+        for operator, value, expected in (
+            ("=", True, over_threshold),
+            ("=", False, under_threshold),
+            ("!=", True, under_threshold),
+            ("!=", False, over_threshold),
+            ("in", [True], over_threshold),
+            ("in", [False], under_threshold),
+            ("not in", [True], under_threshold),
+            ("not in", [False], over_threshold),
+        ):
+            with self.subTest(operator=operator, value=value):
+                self.assertEqual(
+                    self.obj_quant.search(
+                        [
+                            ("id", "in", quants.ids),
+                            ("has_over_discrepancy", operator, value),
+                        ]
+                    ),
+                    expected,
+                )
+
+    def test_discrepancy_recomputes_when_count_is_unset(self):
+        self.quant_line1.inventory_quantity = 3
+        self.assertEqual(self.quant_line1.discrepancy_percent, 50)
+        self.assertTrue(self.quant_line1.has_over_discrepancy)
+
+        self.quant_line1.inventory_quantity_set = False
+        self.assertEqual(self.quant_line1.discrepancy_percent, 0)
+        self.assertFalse(self.quant_line1.has_over_discrepancy)
+
+        self.quant_line1.inventory_quantity_set = True
+        self.assertEqual(self.quant_line1.discrepancy_percent, 50)
+        self.assertTrue(self.quant_line1.has_over_discrepancy)
+
+    def test_discrepancy_tracks_threshold_changes(self):
+        self.quant_line1.location_id = self.test_wh.lot_stock_id
+        self.quant_line1.inventory_quantity = 2.2
+        self.assertEqual(self.quant_line1.discrepancy_threshold, 20)
+        self.assertFalse(self.quant_line1.has_over_discrepancy)
+
+        self.test_wh.discrepancy_threshold = 5
+        self.assertEqual(self.quant_line1.discrepancy_threshold, 5)
+        self.assertTrue(self.quant_line1.has_over_discrepancy)
+
+        self.quant_line1.location_id.discrepancy_threshold = 15
+        self.assertEqual(self.quant_line1.discrepancy_threshold, 15)
+        self.assertFalse(self.quant_line1.has_over_discrepancy)
+
     def test_propagate_discrepancy_threshold(self):
         view_test_loc = self.obj_location.create(
             {"name": "Test Location", "usage": "view", "discrepancy_threshold": 0.1}

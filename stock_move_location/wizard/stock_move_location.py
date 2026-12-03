@@ -134,6 +134,7 @@ class StockMoveLocationWizard(models.TransientModel):
                     quant.lot_id,
                     quant.package_id,
                     quant.owner_id,
+                    strict=True,
                 )
                 if qty:
                     res.append(
@@ -234,15 +235,17 @@ class StockMoveLocationWizard(models.TransientModel):
         :return moves unreserved
         """
         moves_to_reassign = self.env["stock.move"]
-        lines_to_ckeck_reverve = self.stock_move_location_line_ids.filtered(
-            lambda line: not line.origin_location_id.should_bypass_reservation()
+        # Wizard lines may have been skipped if their stock was reserved meanwhile.
+        lines_to_check_reservation = picking.move_line_ids.filtered(
+            lambda line: line.quantity > 0
+            and not line.location_id.should_bypass_reservation()
         )
-        for line in lines_to_ckeck_reverve:
+        for line in lines_to_check_reservation:
             move_lines = self.env["stock.move.line"].search(
                 [
                     ("state", "=", "assigned"),
                     ("product_id", "=", line.product_id.id),
-                    ("location_id", "=", line.origin_location_id.id),
+                    ("location_id", "=", line.location_id.id),
                     ("lot_id", "=", line.lot_id.id),
                     ("package_id", "=", line.package_id.id),
                     ("owner_id", "=", line.owner_id.id),
@@ -256,8 +259,8 @@ class StockMoveLocationWizard(models.TransientModel):
             # Update move location to new destination location so reassignment
             # reserves from the correct location where quants were moved
             for move in moves_to_unreserve:
-                if move.location_id == line.origin_location_id:
-                    move.location_id = line.destination_location_id
+                if move.location_id == line.location_id:
+                    move.location_id = line.location_dest_id
             moves_to_reassign |= moves_to_unreserve
         return moves_to_reassign
 

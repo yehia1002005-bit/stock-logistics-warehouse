@@ -2,8 +2,9 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 
 from freezegun import freeze_time
+from pytz import timezone, utc
 
-from odoo import fields
+from odoo import Command, fields
 
 from odoo.addons.base.tests.common import BaseCommon
 
@@ -302,3 +303,47 @@ class TestStockWarehouseCalendar(BaseCommon):
         # Compute new date with push rule (should be same day)
         new_date = push_rule._get_push_new_date(move)
         self.assertEqual(new_date, move_date)
+
+    def test_wh_plan_days_calendar_timezone(self):
+        cases = (
+            ("Asia/Tokyo", "2097-01-07 03:00:00", -1, "2097-01-04"),
+            ("America/Los_Angeles", "2097-01-07 20:00:00", 1, "2097-01-08"),
+        )
+        for tz_name, reference, offset, expected in cases:
+            self.calendar.tz = tz_name
+            reference_dt = fields.Datetime.to_datetime(reference)
+            for date_from in (
+                reference,
+                reference_dt,
+                utc.localize(reference_dt).astimezone(timezone("Europe/Paris")),
+            ):
+                with self.subTest(tz=tz_name, offset=offset, date_from=date_from):
+                    result = self.warehouse_2.wh_plan_days(date_from, offset)
+                    self.assertEqual(result.tzinfo, getattr(date_from, "tzinfo", None))
+                    local_result = (
+                        result if result.tzinfo else utc.localize(result)
+                    ).astimezone(timezone(tz_name))
+                    self.assertEqual(local_result.date(), fields.Date.to_date(expected))
+
+    def test_wh_plan_days_late_shift(self):
+        self.warehouse_2.calendar_id = self.env["resource.calendar"].create(
+            {
+                "name": "Late warehouse shift",
+                "tz": "UTC",
+                "attendance_ids": [Command.clear()]
+                + [
+                    Command.create(
+                        {
+                            "name": "Late shift",
+                            "dayofweek": str(day),
+                            "day_period": "full_day",
+                            "hour_from": 22,
+                            "hour_to": 24,
+                        }
+                    )
+                    for day in range(5)
+                ],
+            }
+        )
+        result = self.warehouse_2.wh_plan_days("2097-01-07 12:30:00", 1)
+        self.assertEqual(result.date(), fields.Date.to_date("2097-01-08"))

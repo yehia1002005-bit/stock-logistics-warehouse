@@ -79,6 +79,49 @@ class TestMoveLocation(TestsCommon):
         self.check_product_amount(self.product_no_lots, self.internal_loc_2, 123)
         self.check_product_amount(self.product_lots, self.internal_loc_2, 1, self.lot1)
 
+    def test_exclude_new_reservations_keeps_other_packages_separate(self):
+        """Stock reserved after opening the wizard must stay in its source bin."""
+        product = self.product_obj.create(
+            {"name": "Concurrent package reservation", "is_storable": True}
+        )
+        package = self.env["stock.package"].create({})
+        self.set_product_amount(product, self.internal_loc_1, 5)
+        self.set_product_amount(product, self.internal_loc_1, 5, package_id=package)
+        wizard = self._create_wizard(
+            self.internal_loc_1, self.internal_loc_2, exclude_reserved_qty=True
+        )
+        wizard.picking_type_id.create_backorder = "never"
+        wizard.onchange_origin_location()
+        wizard.stock_move_location_line_ids.filtered(
+            lambda line: line.product_id != product
+        ).unlink()
+        self.assertEqual(len(wizard.stock_move_location_line_ids), 2)
+
+        delivery = self.env["stock.move"].create(
+            {
+                "product_id": product.id,
+                "product_uom": product.uom_id.id,
+                "product_uom_qty": 5,
+                "location_id": self.internal_loc_1.id,
+                "location_dest_id": self.env.ref("stock.stock_location_customers").id,
+            }
+        )
+        delivery._action_confirm()
+        delivery._update_reserved_quantity(5, self.internal_loc_1, strict=True)
+        self.assertEqual(delivery.quantity, 5)
+
+        wizard.action_move_location()
+
+        self.assertEqual(wizard.picking_id.state, "done")
+        self.assertEqual(wizard.picking_id.move_line_ids.package_id, package)
+        self.assertEqual(wizard.picking_id.move_line_ids.quantity, 5)
+        self.assertEqual(delivery.location_id, self.internal_loc_1)
+        self.assertEqual(delivery.move_line_ids.location_id, self.internal_loc_1)
+        self.assertEqual(delivery.quantity, 5)
+        source_quant = self.quant_obj._gather(product, self.internal_loc_1, strict=True)
+        self.assertEqual(source_quant.quantity, 5)
+        self.assertEqual(source_quant.reserved_quantity, 5)
+
     def test_wizard_onchange_origin_location(self):
         """Test a product that have existing quants with undefined quantity."""
 

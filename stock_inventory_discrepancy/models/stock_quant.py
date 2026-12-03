@@ -38,7 +38,7 @@ class StockQuant(models.Model):
         ids = []
         for quant in self.search([]):  # pylint: disable=W8163
             has_over_discrepancy = (
-                quant.discrepancy_percent > quant.location_id.discrepancy_threshold
+                quant.discrepancy_percent > quant.discrepancy_threshold
             )
             if (operator == "=" and has_over_discrepancy == value) or (
                 operator == "!=" and has_over_discrepancy != value
@@ -46,7 +46,12 @@ class StockQuant(models.Model):
                 ids.append(quant.id)
         return [("id", "in", ids)]
 
-    @api.depends("quantity", "inventory_quantity")
+    @api.depends(
+        "quantity",
+        "inventory_quantity",
+        "inventory_quantity_set",
+        "inventory_diff_quantity",
+    )
     def _compute_discrepancy(self):
         for quant in self:
             if not quant.quantity or not quant.inventory_quantity_set:
@@ -56,6 +61,10 @@ class StockQuant(models.Model):
                     100 * (quant.inventory_diff_quantity) / quant.quantity
                 )
 
+    @api.depends(
+        "location_id.discrepancy_threshold",
+        "location_id.warehouse_id.discrepancy_threshold",
+    )
     def _compute_discrepancy_threshold(self):
         for quant in self:
             whs = quant.location_id.warehouse_id
@@ -66,6 +75,7 @@ class StockQuant(models.Model):
             else:
                 quant.discrepancy_threshold = False
 
+    @api.depends("discrepancy_percent", "discrepancy_threshold")
     def _compute_has_over_discrepancy(self):
         for rec in self:
             rec.has_over_discrepancy = (

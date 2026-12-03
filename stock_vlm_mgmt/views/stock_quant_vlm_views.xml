@@ -25,6 +25,7 @@
                                 name="tray_matrix"
                                 widget="stock_vlm_mgmt_location_tray_matrix"
                                 options="{'live_cell_edit': True}"
+                                readonly="0"
                                 nolabel="1"
                             />
                         </group>

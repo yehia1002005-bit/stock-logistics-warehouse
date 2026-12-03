@@ -39,6 +39,7 @@
                                 name="tray_matrix"
                                 widget="stock_vlm_mgmt_location_tray_matrix"
                                 options="{'live_cell_edit': True}"
+                                readonly="0"
                                 nolabel="1"
                             />
                         </group>
@@ -53,8 +54,15 @@
             <list
                 decoration-danger="state == 'pending'"
                 decoration-success="state == 'done'"
-                js_class="stock_vlm_task_action_tree"
             >
+                <header>
+                    <button
+                        name="action_do_tasks"
+                        string="Perform tasks"
+                        type="object"
+                        icon="fa-rocket"
+                    />
+                </header>
                 <field name="tray_id" />
                 <field name="location_id" />
                 <field name="reference" />
